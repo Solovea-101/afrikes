@@ -1,9 +1,9 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPublicClient, createWalletClient, custom, numberToHex, zeroHash, type Address, type Hash } from "viem";
-import { abi } from "@backend/shared/abi";
-import { arcTestnet, CONTRACT, EXPLORER, RPC_URL, transport } from "@backend/shared/chain";
-import { explain } from "@backend/shared/format";
+import { abi } from "@/lib/abi";
+import { arcTestnet, CONTRACT, EXPLORER, RPC_URL, transport } from "@/lib/chain";
+import { explain } from "@/lib/format";
 
 declare global { interface Window { ethereum?: any } }
 

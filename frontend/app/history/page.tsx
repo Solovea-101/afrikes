@@ -2,9 +2,9 @@
 import { useEffect, useState } from "react";
 import { TxLink } from "@/components/ui";
 import { client, useWallet } from "@/components/wallet";
-import { abi } from "@backend/shared/abi";
-import { CONTRACT, DEPLOY_BLOCK } from "@backend/shared/chain";
-import { kes, short } from "@backend/shared/format";
+import { abi } from "@/lib/abi";
+import { CONTRACT, DEPLOY_BLOCK } from "@/lib/chain";
+import { kes, short } from "@/lib/format";
 import { zeroAddress } from "viem";
 
 type Row = { id: string; block: bigint; index: number; what: string; who: string; amount: bigint; ref?: string; hash: string; wallets: string[] };

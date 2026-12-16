@@ -3,7 +3,7 @@ import { useState } from "react";
 import { isAddress } from "viem";
 import { Field, NeedWallet, onSubmit, useAction } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
-import { kes, parseKes, short } from "@backend/shared/format";
+import { kes, parseKes, short } from "@/lib/format";
 
 export default function Send() {
   const { mine, write } = useWallet();

@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { Reserve } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
-import { addressUrl } from "@backend/shared/chain";
-import { kes, short } from "@backend/shared/format";
+import { addressUrl } from "@/lib/chain";
+import { kes, short } from "@/lib/format";
 
 export default function Home() {
   const { account, mine, chain, connect } = useWallet();

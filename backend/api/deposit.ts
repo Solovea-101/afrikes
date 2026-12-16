@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { isAddress } from "viem";
 import { failure, operatorWrite, UserError } from "./_server";
-import { isKenyanPhone, parseKes } from "../shared/format";
+import { isKenyanPhone, parseKes } from "../../frontend/lib/format";
 
 const MAX_DEPOSIT = 1_000_000_00n;
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

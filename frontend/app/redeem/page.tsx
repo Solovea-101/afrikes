@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Field, NeedWallet, onSubmit, post, Reserve, Simulated, TxLink, useAction } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
-import { isKenyanPhone, kes, parseKes } from "@backend/shared/format";
+import { isKenyanPhone, kes, parseKes } from "@/lib/format";
 
 type Receipt = { receipt: string; amount: string; hash: string; phone: string; at: string };
 

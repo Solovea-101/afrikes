@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { addressUrl, CONTRACT, txUrl } from "@backend/shared/chain";
-import { explain, kes, short } from "@backend/shared/format";
+import { addressUrl, CONTRACT, txUrl } from "@/lib/chain";
+import { explain, kes, short } from "@/lib/format";
 import { useWallet } from "./wallet";
 
 const LINKS = [["/", "Home"], ["/mint", "Mint"], ["/send", "Send"], ["/redeem", "Redeem"], ["/faucet", "Faucet"], ["/history", "History"]];

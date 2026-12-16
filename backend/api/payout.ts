@@ -1,6 +1,6 @@
 import { isHash, parseEventLogs } from "viem";
-import { abi } from "../shared/abi";
-import { isKenyanPhone } from "../shared/format";
+import { abi } from "../../frontend/lib/abi";
+import { isKenyanPhone } from "../../frontend/lib/format";
 import { contractAddress, failure, publicClient, UserError } from "./_server";
 
 

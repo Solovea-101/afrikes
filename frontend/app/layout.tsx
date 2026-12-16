@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Bricolage_Grotesque } from "next/font/google";
 import { Header } from "@/components/ui";
 import { WalletProvider } from "@/components/wallet";
-import { addressUrl, CONTRACT } from "@backend/shared/chain";
+import { addressUrl, CONTRACT } from "@/lib/chain";
 import "./globals.css";
 
 const font = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font" });

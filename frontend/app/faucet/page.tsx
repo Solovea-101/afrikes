@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { isAddress } from "viem";
 import { Field, onSubmit, post, useAction } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
-import { kes, short } from "@backend/shared/format";
+import { kes, short } from "@/lib/format";
 
 export default function Faucet() {
   const { account, mine, chain, refresh, write } = useWallet();

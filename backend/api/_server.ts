@@ -1,9 +1,9 @@
 import "server-only";
 import { createPublicClient, createWalletClient, type Address, type Hash } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { abi } from "../shared/abi";
-import { arcTestnet, CONTRACT, transport } from "../shared/chain";
-import { explain } from "../shared/format";
+import { abi } from "../../frontend/lib/abi";
+import { arcTestnet, CONTRACT, transport } from "../../frontend/lib/chain";
+import { explain } from "../../frontend/lib/format";
 
 export const publicClient = createPublicClient({ chain: arcTestnet, transport });
 

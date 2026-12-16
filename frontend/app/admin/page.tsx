@@ -3,7 +3,7 @@ import { useState } from "react";
 import { isAddress } from "viem";
 import { Field, NeedWallet, onSubmit, useAction } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
-import { short } from "@backend/shared/format";
+import { short } from "@/lib/format";
 
 function WalletControl({ title, text, fn, yes, no }: { title: string; text: string; fn: "setPartner" | "setFrozen"; yes: string; no: string }) {
   const { write } = useWallet();

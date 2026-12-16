@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Field, NeedWallet, onSubmit, post, Reserve, Simulated, useAction } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
-import { kes, parseKes } from "@backend/shared/format";
+import { kes, parseKes } from "@/lib/format";
 
 export default function Mint() {
   const { account, mine, write, refresh } = useWallet();
