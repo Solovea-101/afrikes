@@ -1,166 +1,162 @@
 // SPDX-License-Identifier: MIT
-pragma solidity 0.8.28;
+pragma solidity ^0.8.24;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
-import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 
-/// @title AfriKES: a Kenya Shilling stablecoin prototype (testnet only)
-/// @notice 1 AfriKES = 1 KES. Tokens exist only against shillings recorded in `reserve`.
-/// @dev Invariant: totalSupply() + all unminted credit == reserve, so supply never exceeds reserve.
-contract AfriKES is ERC20, AccessControl, Pausable {
-    /// @notice Records shilling deposits. Held by the payment-rail server, which has no admin rights.
-    bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
-
-    uint256 public constant FAUCET_AMOUNT = 1_000_00; // 1,000.00 AfriKES
-    uint256 public constant FAUCET_COOLDOWN = 1 hours;
-
-    /// @notice Shillings held in reserve, in cents.
-    uint256 public reserve;
-    /// @notice Deposited shillings not yet minted. The faucet pool is the credit of this contract.
-    mapping(address => uint256) public mintCredit;
-    mapping(address => bool) public isPartner;
-    mapping(address => bool) public isFrozen;
-    mapping(address => uint256) public nextClaimAt;
-    /// @notice Payment references already used, so one payment can never be counted twice.
-    mapping(bytes32 => bool) public usedRef;
-
-    address[] private _partners;
-
-    event DepositConfirmed(address indexed partner, uint256 amount, string paymentRef);
-    event Minted(address indexed partner, uint256 amount);
-    event Redeemed(address indexed holder, uint256 amount, string payoutRef);
-    event FaucetClaimed(address indexed to, uint256 amount);
-    event PartnerSet(address indexed partner, bool approved);
-    event WalletFrozen(address indexed wallet, bool frozen);
-
-    error NotPartner(address wallet);
-    error NotEnoughDeposited(uint256 requested, uint256 available);
-    error ReserveCapExceeded(uint256 supply, uint256 reserve);
-    error PaymentAlreadyUsed(string paymentRef);
-    error FaucetCooldown(uint256 availableAt);
+/// @title AfriKES
+/// @notice A testnet-only, reserve-accounted Kenyan shilling token.
+/// @dev Amounts use two decimals: 1000 AfriKES is represented as 100000 units.
+contract AfriKES is ERC20, Ownable, Pausable {
+    error NotReserveOperator();
+    error NotPartner();
+    error InvalidAmount();
+    error InvalidAddress();
+    error ReferenceAlreadyUsed();
+    error InsufficientMintCredit();
+    error InsufficientReserve();
+    error FrozenWallet();
+    error FaucetCooldown();
     error FaucetEmpty();
-    error WalletIsFrozen(address wallet);
-    error ZeroAmount();
-    error ZeroAddress();
 
-    constructor(address admin, address operator, address firstPartner) ERC20("AfriKES", "AfriKES") {
-        if (admin == address(0) || operator == address(0)) revert ZeroAddress();
-        _grantRole(DEFAULT_ADMIN_ROLE, admin);
-        _grantRole(OPERATOR_ROLE, operator);
-        if (firstPartner != address(0)) _setPartner(firstPartner, true);
-    }
+    uint8 private constant TOKEN_DECIMALS = 2;
 
-    /// @dev Two decimals: the smallest unit is one cent, the same as the shilling.
-    function decimals() public pure override returns (uint8) {
-        return 2;
-    }
+    uint256 public reserve;
+    uint256 public faucetAmount;
+    uint256 public faucetCooldown;
 
-    // ------------------------------------------------------------- shillings in
+    mapping(address => bool) public reserveOperators;
+    mapping(address => bool) public partners;
+    mapping(address => uint256) public mintingCredit;
+    mapping(address => bool) public frozen;
+    mapping(bytes32 => bool) public usedDepositReferences;
+    mapping(bytes32 => bool) public usedPayoutReferences;
+    mapping(address => uint256) public lastFaucetClaim;
 
-    /// @notice Record a shilling payment. `partner` may then mint exactly this amount.
-    /// @dev Pass this contract's own address as `partner` to fund the faucet pool.
-    function confirmDeposit(address partner, uint256 amount, string calldata paymentRef)
-        external
-        onlyRole(OPERATOR_ROLE)
-        whenNotPaused
+    event DepositConfirmed(address indexed partner, uint256 amount, bytes32 indexed depositReference);
+    event AfriKESMinted(address indexed partner, address indexed recipient, uint256 amount);
+    event AfriKESRedeemed(address indexed account, uint256 amount, bytes32 indexed payoutReference);
+    event FaucetClaimed(address indexed recipient, uint256 amount);
+    event PartnerUpdated(address indexed account, bool enabled);
+    event ReserveOperatorUpdated(address indexed account, bool enabled);
+    event WalletFrozen(address indexed account, bool frozen);
+
+    constructor(uint256 faucetAmount_, uint256 faucetCooldown_)
+        ERC20("AfriKES", "AFKES")
+        Ownable(msg.sender)
     {
-        if (amount == 0) revert ZeroAmount();
-        if (partner != address(this) && !isPartner[partner]) revert NotPartner(partner);
-        bytes32 key = keccak256(bytes(paymentRef));
-        if (usedRef[key]) revert PaymentAlreadyUsed(paymentRef);
-        usedRef[key] = true;
+        faucetAmount = faucetAmount_;
+        faucetCooldown = faucetCooldown_;
+        reserveOperators[msg.sender] = true;
+        partners[msg.sender] = true;
+    }
+
+    function decimals() public pure override returns (uint8) {
+        return TOKEN_DECIMALS;
+    }
+
+    function confirmDeposit(address partner, uint256 amount, bytes32 depositReference)
+        external
+        onlyReserveOperator
+    {
+        if (!partners[partner] || amount == 0 || depositReference == bytes32(0)) revert InvalidAmount();
+        if (usedDepositReferences[depositReference]) revert ReferenceAlreadyUsed();
+
+        usedDepositReferences[depositReference] = true;
         reserve += amount;
-        mintCredit[partner] += amount;
-        emit DepositConfirmed(partner, amount, paymentRef);
+        mintingCredit[partner] += amount;
+        emit DepositConfirmed(partner, amount, depositReference);
     }
 
-    /// @notice Approved partners mint up to the shillings they have paid in.
-    function mint(uint256 amount) external {
-        if (!isPartner[msg.sender]) revert NotPartner(msg.sender);
-        if (amount == 0) revert ZeroAmount();
-        uint256 available = mintCredit[msg.sender];
-        if (amount > available) revert NotEnoughDeposited(amount, available);
-        mintCredit[msg.sender] = available - amount;
-        _mint(msg.sender, amount);
-        emit Minted(msg.sender, amount);
+    function mint(uint256 amount) external onlyPartner {
+        _mintFor(msg.sender, msg.sender, amount);
     }
 
-    // ------------------------------------------------------------ shillings out
+    function mintTo(address recipient, uint256 amount) external onlyPartner {
+        if (recipient == address(0)) revert InvalidAddress();
+        _mintFor(msg.sender, recipient, amount);
+    }
 
-    /// @notice Burn AfriKES and release the same number of shillings from the reserve.
-    /// @param payoutRef Opaque reference. Never put a phone number here: it is public.
-    function redeem(uint256 amount, string calldata payoutRef) external {
-        if (amount == 0) revert ZeroAmount();
+    function redeem(uint256 amount, bytes32 payoutReference) external {
+        if (amount == 0 || payoutReference == bytes32(0)) revert InvalidAmount();
+        if (amount > reserve) revert InsufficientReserve();
+        if (usedPayoutReferences[payoutReference]) revert ReferenceAlreadyUsed();
+
+        usedPayoutReferences[payoutReference] = true;
         _burn(msg.sender, amount);
         reserve -= amount;
-        emit Redeemed(msg.sender, amount, payoutRef);
+        emit AfriKESRedeemed(msg.sender, amount, payoutReference);
     }
 
-    // ------------------------------------------------------------------- faucet
+    /// @notice Transfers pre-backed faucet tokens held by this contract.
+    /// @dev The backend calls this function to sponsor gas for a new judge wallet.
+    function claimFaucet(address recipient) external {
+        if (recipient == address(0)) revert InvalidAddress();
+        if (block.timestamp < lastFaucetClaim[recipient] + faucetCooldown) {
+            revert FaucetCooldown();
+        }
+        if (balanceOf(address(this)) < faucetAmount) revert FaucetEmpty();
 
-    /// @notice Send test AfriKES to any wallet, once per cooldown. Anyone may call this.
-    function claimFaucet(address to) external {
-        if (block.timestamp < nextClaimAt[to]) revert FaucetCooldown(nextClaimAt[to]);
-        uint256 pool = mintCredit[address(this)];
-        if (pool < FAUCET_AMOUNT) revert FaucetEmpty();
-        nextClaimAt[to] = block.timestamp + FAUCET_COOLDOWN;
-        mintCredit[address(this)] = pool - FAUCET_AMOUNT;
-        _mint(to, FAUCET_AMOUNT);
-        emit FaucetClaimed(to, FAUCET_AMOUNT);
+        lastFaucetClaim[recipient] = block.timestamp;
+        _transfer(address(this), recipient, faucetAmount);
+        emit FaucetClaimed(recipient, faucetAmount);
     }
 
-    // -------------------------------------------------------------------- admin
-
-    function setPartner(address partner, bool approved) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        _setPartner(partner, approved);
+    function setPartner(address account, bool enabled) external onlyOwner {
+        if (account == address(0)) revert InvalidAddress();
+        partners[account] = enabled;
+        emit PartnerUpdated(account, enabled);
     }
 
-    function setFrozen(address wallet, bool frozen) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        isFrozen[wallet] = frozen;
-        emit WalletFrozen(wallet, frozen);
+    function setReserveOperator(address account, bool enabled) external onlyOwner {
+        if (account == address(0)) revert InvalidAddress();
+        reserveOperators[account] = enabled;
+        emit ReserveOperatorUpdated(account, enabled);
     }
 
-    function pause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function freeze(address account, bool isFrozen) external onlyOwner {
+        if (account == address(0)) revert InvalidAddress();
+        frozen[account] = isFrozen;
+        emit WalletFrozen(account, isFrozen);
+    }
+
+    function pause() external onlyOwner {
         _pause();
     }
 
-    function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function unpause() external onlyOwner {
         _unpause();
     }
 
-    // -------------------------------------------------------------------- views
+    function _mintFor(address partner, address recipient, uint256 amount) internal {
+        if (amount == 0) revert InvalidAmount();
+        if (mintingCredit[partner] < amount) revert InsufficientMintCredit();
 
-    function partners() external view returns (address[] memory) {
-        return _partners;
+        mintingCredit[partner] -= amount;
+        _mint(recipient, amount);
+        if (totalSupply() > reserve) revert InsufficientReserve();
+        emit AfriKESMinted(partner, recipient, amount);
     }
 
-    // ----------------------------------------------------------------- internal
-
-    function _setPartner(address partner, bool approved) private {
-        if (partner == address(0)) revert ZeroAddress();
-        if (isPartner[partner] == approved) return;
-        isPartner[partner] = approved;
-        if (approved) {
-            _partners.push(partner);
-        } else {
-            uint256 last = _partners.length - 1;
-            for (uint256 i = 0; i <= last; i++) {
-                if (_partners[i] == partner) {
-                    _partners[i] = _partners[last];
-                    _partners.pop();
-                    break;
-                }
-            }
-        }
-        emit PartnerSet(partner, approved);
+    function _requireNotFrozen(address account) internal view {
+        if (frozen[account]) revert FrozenWallet();
     }
 
-    /// @dev Every mint, transfer and burn passes through here.
-    function _update(address from, address to, uint256 value) internal override whenNotPaused {
-        if (isFrozen[from]) revert WalletIsFrozen(from);
-        if (isFrozen[to]) revert WalletIsFrozen(to);
-        super._update(from, to, value);
-        if (from == address(0) && totalSupply() > reserve) revert ReserveCapExceeded(totalSupply(), reserve);
+    function _update(address from, address to, uint256 amount) internal override {
+        _requireNotPaused();
+        if (from != address(0)) _requireNotFrozen(from);
+        if (to != address(0)) _requireNotFrozen(to);
+        super._update(from, to, amount);
+    }
+
+    modifier onlyReserveOperator() {
+        if (!reserveOperators[msg.sender]) revert NotReserveOperator();
+        _;
+    }
+
+    modifier onlyPartner() {
+        if (!partners[msg.sender]) revert NotPartner();
+        _;
     }
 }
