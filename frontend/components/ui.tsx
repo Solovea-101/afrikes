@@ -56,7 +56,7 @@ export function Reserve() {
       </div>
       <p className="note">
         {chain
-          ? <>{chain.supply <= chain.reserve ? "Fully backed." : "Not fully backed."} The gap of {kes(chain.reserve - chain.supply)} KES is paid in but not yet minted, including {kes(chain.pool)} set aside for the faucet. Read live from the contract.</>
+          ? <>{chain.supply <= chain.reserve ? "Fully backed." : "Not fully backed."} {kes(chain.reserve - chain.supply)} KES is paid in but not yet minted. {kes(chain.pool)} of the AfriKES in circulation is waiting in the faucet. Read live from the contract.</>
           : "Reading the contract…"}
       </p>
     </section>

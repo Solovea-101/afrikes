@@ -12,7 +12,7 @@ const SPAN = 9000n; // public endpoints refuse ranges above 10,000 blocks
 const MAX_CALLS = 20;
 
 /** Loads contract events, newest blocks first. `complete` is false if older ones were left out. */
-export async function loadEvents(net: Net, eventName?: "WalletFrozen") {
+export async function loadEvents(net: Net, eventName?: "WalletFrozen" | "PartnerUpdated") {
   const client = clientFor(net);
   const latest = await client.getBlockNumber({ cacheTime: 0 });
   const ranges: [bigint, bigint][] = [];
@@ -37,14 +37,16 @@ export function toRow(l: any, contract: Address): Row | null {
   switch (l.eventName) {
     case "DepositConfirmed": {
       const pool = a.partner.toLowerCase() === contract.toLowerCase();
-      return row("Paid in", pool ? "Faucet pool" : short(a.partner), a.amount, [[pool ? "Faucet pool" : "Partner", a.partner]], a.paymentRef);
+      return row("Paid in", pool ? "Faucet pool" : short(a.partner), a.amount, [[pool ? "Faucet pool" : "Partner", a.partner]], a.depositReference);
     }
-    case "Minted": return row("Minted", short(a.partner), a.amount, [["Partner", a.partner]]);
-    case "Redeemed": return row("Redeemed", short(a.holder), a.amount, [["Holder", a.holder]], a.payoutRef);
-    case "FaucetClaimed": return row("Faucet", short(a.to), a.amount, [["To", a.to]]);
+    case "AfriKESMinted": return row("Minted", short(a.recipient), a.amount,
+      a.partner === a.recipient ? [["Partner", a.partner]] : [["Partner", a.partner], ["To", a.recipient]]);
+    case "AfriKESRedeemed": return row("Redeemed", short(a.account), a.amount, [["Holder", a.account]], a.payoutReference);
+    case "FaucetClaimed": return row("Faucet", short(a.recipient), a.amount, [["To", a.recipient]]);
     case "Transfer":
-      if (a.from === zeroAddress || a.to === zeroAddress) return null; // listed as a mint or redeem
-      return row("Sent", `${short(a.from)} to ${short(a.to)}`, a.value, [["From", a.from], ["To", a.to]]);
+      // Mints, redemptions and faucet claims have their own events.
+      if ([a.from, a.to].includes(zeroAddress) || a.from.toLowerCase() === contract.toLowerCase()) return null;
+      return row("Sent", `${short(a.from)} to ${a.to.toLowerCase() === contract.toLowerCase() ? "faucet pool" : short(a.to)}`, a.value, [["From", a.from], ["To", a.to]]);
     default: return null;
   }
 }
@@ -56,11 +58,15 @@ export async function loadHistory(net: Net) {
   return { rows, complete };
 }
 
-/** Wallets frozen right now: candidates from events, each confirmed with the contract. */
-export async function loadFrozen(net: Net) {
-  const { logs, complete } = await loadEvents(net, "WalletFrozen");
-  const seen = [...new Set(logs.map((l) => l.args.wallet as Address))];
-  const frozen = await Promise.all(seen.map((w) =>
-    clientFor(net).readContract({ address: net.contract!, abi, functionName: "isFrozen", args: [w] })));
-  return { wallets: seen.filter((_, i) => frozen[i]), complete };
+/** Accounts named in events, each confirmed with the contract as it is now. */
+async function currently(net: Net, event: "WalletFrozen" | "PartnerUpdated", check: "frozen" | "partners", also: Address[] = []) {
+  const { logs, complete } = await loadEvents(net, event);
+  const seen = [...new Set([...also, ...logs.map((l) => l.args.account as Address)])];
+  const yes = await Promise.all(seen.map((w) =>
+    clientFor(net).readContract({ address: net.contract!, abi, functionName: check, args: [w] })));
+  return { wallets: seen.filter((_, i) => yes[i]), complete };
 }
+export const loadFrozen = (net: Net) => currently(net, "WalletFrozen", "frozen");
+/** The contract approves its owner as a partner at deployment without an event, so the owner is always checked. */
+export const loadPartners = async (net: Net) =>
+  currently(net, "PartnerUpdated", "partners", [await clientFor(net).readContract({ address: net.contract!, abi, functionName: "owner" })]);

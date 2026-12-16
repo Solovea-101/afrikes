@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ReceiptLink, TxLink } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
 import { loadHistory, type Row } from "@/lib/events";
-import { kes } from "@/lib/format";
+import { kes, short } from "@/lib/format";
 
 export default function History() {
   const { net, account, version } = useWallet();
@@ -35,7 +35,7 @@ export default function History() {
             <thead><tr><th>Action</th><th>Wallet</th><th className="num">Amount</th><th>Reference</th><th>Receipt</th><th>Explorer</th></tr></thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={r.id}><td>{r.what}</td><td>{r.who}</td><td className="num">{kes(r.amount)}</td><td>{r.ref ?? ""}</td><td><ReceiptLink hash={r.hash} /></td><td><TxLink hash={r.hash} /></td></tr>
+                <tr key={r.id}><td>{r.what}</td><td>{r.who}</td><td className="num">{kes(r.amount)}</td><td>{r.ref ? short(r.ref) : ""}</td><td><ReceiptLink hash={r.hash} /></td><td><TxLink hash={r.hash} /></td></tr>
               ))}
             </tbody>
           </table>

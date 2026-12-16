@@ -7,7 +7,7 @@ import { addressUrl } from "@/lib/chain";
 import { loadFrozen } from "@/lib/events";
 import { short } from "@/lib/format";
 
-function WalletControl({ title, text, fn, yes, no }: { title: string; text: string; fn: "setPartner" | "setFrozen"; yes: string; no: string }) {
+function WalletControl({ title, text, fn, yes, no }: { title: string; text: string; fn: "setPartner" | "freeze"; yes: string; no: string }) {
   const { write } = useWallet();
   const [to, setTo] = useState("");
   const { busy, run, status } = useAction();
@@ -56,7 +56,7 @@ function FrozenList() {
           <li key={w}>
             <a href={addressUrl(net, w)} target="_blank" rel="noreferrer">{w}</a>
             <button className="alt small" disabled={busy} aria-label={`Unfreeze ${short(w)}`}
-              onClick={() => run("Confirm in your wallet…", async () => ({ receipt: false, hash: await write("setFrozen", [w, false]), text: <>Unfroze {short(w)}.</> }))}>Unfreeze</button>
+              onClick={() => run("Confirm in your wallet…", async () => ({ receipt: false, hash: await write("freeze", [w, false]), text: <>Unfroze {short(w)}.</> }))}>Unfreeze</button>
           </li>
         ))}
       </ul>
@@ -86,7 +86,7 @@ export default function Admin() {
         </div>
         <div className="two">
           <WalletControl title="Partners" text="Approved partners can mint after paying in." fn="setPartner" yes="Approve" no="Remove" />
-          <WalletControl title="Freeze a wallet" text="A frozen wallet cannot send, receive or redeem." fn="setFrozen" yes="Freeze" no="Unfreeze" />
+          <WalletControl title="Freeze a wallet" text="A frozen wallet cannot send, receive or redeem." fn="freeze" yes="Freeze" no="Unfreeze" />
         </div>
         <FrozenList />
       </NeedWallet>

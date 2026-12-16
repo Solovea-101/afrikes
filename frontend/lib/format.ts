@@ -14,6 +14,16 @@ export function parseKes(text: string): bigint | null {
 export const isKenyanPhone = (p: string) => /^(?:\+?254|0)[17]\d{8}$/.test(p.replace(/\s/g, ""));
 export const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
+export const clock = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" });
+
+/** 7200 becomes "2 hours". */
+export function duration(seconds: number) {
+  const [n, unit] = seconds >= 3600 ? [seconds / 3600, "hour"] : [seconds / 60, "minute"];
+  const r = Math.round(n * 10) / 10;
+  return `${r} ${unit}${r === 1 ? "" : "s"}`;
+}
+
 /** Turns wallet and contract errors into a sentence a non-technical person can act on. */
 export function explain(e: unknown): string {
   if (e instanceof BaseError) {
@@ -22,19 +32,18 @@ export function explain(e: unknown): string {
       const a = (r.data.args ?? []) as readonly any[];
       switch (r.data.errorName) {
         case "NotPartner": return "This wallet is not an approved partner, so it cannot mint.";
-        case "NotEnoughDeposited":
-          return `Refused by the contract: you asked for ${kes(a[0])} AfriKES but only ${kes(a[1])} KES is paid in and unminted.`;
-        case "ReserveCapExceeded": return "Refused by the contract: supply would be more than the reserve.";
-        case "PaymentAlreadyUsed": return "That payment has already been counted.";
-        case "FaucetCooldown":
-          return `This wallet has already claimed. It can claim again at ${new Date(Number(a[0]) * 1000).toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" })}.`;
+        case "InsufficientMintCredit": return "Refused by the contract: that is more than the shillings paid in and not yet minted.";
+        case "InsufficientReserve": return "Refused by the contract: supply would be more than the reserve.";
+        case "ReferenceAlreadyUsed": return "That payment has already been counted.";
+        case "FaucetCooldown": return "This wallet has already claimed. Try again later.";
         case "FaucetEmpty": return "The faucet is empty. Ask the team to top it up.";
-        case "WalletIsFrozen": return "One of these wallets is frozen, so it cannot send or receive.";
+        case "FrozenWallet": return "One of these wallets is frozen, so it cannot send or receive.";
         case "EnforcedPause": return "AfriKES is paused right now. Nothing can move until an admin resumes it.";
         case "ERC20InsufficientBalance": return `Not enough AfriKES. This wallet holds ${kes(a[1])}.`;
-        case "AccessControlUnauthorizedAccount": return "Only the admin wallet can do that.";
-        case "ZeroAmount": return "Enter an amount above zero.";
-        case "ZeroAddress":
+        case "OwnableUnauthorizedAccount": return "Only the admin wallet can do that.";
+        case "NotReserveOperator": return "Only a reserve operator can record deposits.";
+        case "InvalidAmount": return "Enter an amount above zero.";
+        case "InvalidAddress":
         case "ERC20InvalidReceiver": return "That address cannot be used.";
       }
     }
@@ -42,7 +51,7 @@ export function explain(e: unknown): string {
     const text = `${e.shortMessage} ${e.details ?? ""}`;
     if (/reject|denied/i.test(text)) return "You cancelled this in your wallet. Nothing was sent.";
     if (/insufficient funds|exceeds the balance/i.test(text))
-      return "This wallet cannot pay the network fee. On Arc, claim from our faucet first; it includes some test USDC.";
+      return "This wallet cannot pay the network fee. On Arc, get free test USDC at faucet.circle.com.";
     return e.shortMessage;
   }
   return e instanceof Error ? e.message : "Something went wrong. Try again.";

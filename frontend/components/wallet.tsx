@@ -1,15 +1,15 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createWalletClient, custom, numberToHex, zeroHash, type Address, type Hash } from "viem";
+import { createWalletClient, custom, numberToHex, type Address, type Hash } from "viem";
 import { abi } from "@/lib/abi";
 import { clientFor, findNet, NETWORKS, type Client, type Net, type NetKey } from "@/lib/chain";
 import { explain } from "@/lib/format";
 
 declare global { interface Window { ethereum?: any } }
 
-export type Chain = { supply: bigint; reserve: bigint; pool: bigint; paused: boolean; partners: readonly Address[]; approvals: boolean };
+export type Chain = { supply: bigint; reserve: bigint; pool: bigint; paused: boolean; faucetAmount: bigint; cooldown: number; owner: Address; approvals: boolean };
 export type Mine = { balance: bigint; credit: bigint; gas: bigint; partner: boolean; frozen: boolean; admin: boolean; approver: boolean };
-type WriteName = "transfer" | "mint" | "redeem" | "claimFaucet" | "setPartner" | "setFrozen" | "pause" | "unpause" | "requestMint" | "approveMint";
+type WriteName = "transfer" | "mint" | "redeem" | "claimFaucet" | "setPartner" | "freeze" | "pause" | "unpause" | "requestMint" | "approveMint";
 
 type Ctx = {
   net: Net; client: Client; setNet: (key: NetKey) => void;
@@ -58,20 +58,21 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const read = (functionName: any, args: any = []) =>
       client.readContract({ address: net.contract!, abi, functionName, args } as any) as Promise<any>;
     try {
-      const [supply, reserve, pool, paused, partners, approvals] = await Promise.all([
-        read("totalSupply"), read("reserve"), read("mintCredit", [net.contract]), read("paused"), read("partners"),
+      const [supply, reserve, pool, paused, faucetAmount, cooldown, owner, approvals] = await Promise.all([
+        read("totalSupply"), read("reserve"), read("balanceOf", [net.contract]), read("paused"),
+        read("faucetAmount"), read("faucetCooldown"), read("owner"),
         read("mintRequestCount").then(() => true, () => false), // false when the contract has no two-approver minting
       ]);
       if (current.current !== key) return;
-      setChain({ supply, reserve, pool, paused, partners, approvals });
+      setChain({ supply, reserve, pool, paused, faucetAmount, cooldown: Number(cooldown), owner, approvals });
       if (account) {
-        const [balance, credit, partner, frozen, admin, gas, approver] = await Promise.all([
-          read("balanceOf", [account]), read("mintCredit", [account]), read("isPartner", [account]),
-          read("isFrozen", [account]), read("hasRole", [zeroHash, account]), client.getBalance({ address: account }),
+        const [balance, credit, partner, frozen, gas, approver] = await Promise.all([
+          read("balanceOf", [account]), read("mintingCredit", [account]), read("partners", [account]),
+          read("frozen", [account]), client.getBalance({ address: account }),
           approvals ? read("isApprover", [account]).catch(() => false) : false,
         ]);
         if (current.current !== key) return;
-        setMine({ balance, credit, gas, partner, frozen, admin, approver });
+        setMine({ balance, credit, gas, partner, frozen, admin: owner.toLowerCase() === account.toLowerCase(), approver });
       }
       setOffline(false);
     } catch {

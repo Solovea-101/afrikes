@@ -1,12 +1,25 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import type { Address } from "viem";
 import { Reserve } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
 import { addressUrl } from "@/lib/chain";
+import { loadPartners } from "@/lib/events";
 import { kes, short } from "@/lib/format";
 
 export default function Home() {
-  const { net, account, mine, chain, connect } = useWallet();
+  const { net, account, mine, connect, version } = useWallet();
+  const [partners, setPartners] = useState<{ wallets: Address[]; complete: boolean } | null>(null);
+  useEffect(() => {
+    setPartners(null);
+    if (!net.contract) return;
+    let live = true;
+    const go = () => loadPartners(net).then((p) => { if (live) setPartners(p); }).catch(() => {});
+    go();
+    const t = setInterval(go, 20000);
+    return () => { live = false; clearInterval(t); };
+  }, [net, version]);
   return (
     <>
       <section className="hero">
@@ -38,9 +51,10 @@ export default function Home() {
         <h2>Approved partners</h2>
         <p>Only these wallets can mint, and only after paying in shillings.</p>
         <ul className="plain">
-          {chain?.partners.map((p) => <li key={p}><a href={addressUrl(net, p)} target="_blank" rel="noreferrer">{p}</a></li>)}
-          {chain?.partners.length === 0 && <li>No partners approved yet.</li>}
+          {partners?.wallets.map((p) => <li key={p}><a href={addressUrl(net, p)} target="_blank" rel="noreferrer">{p}</a></li>)}
+          {partners?.wallets.length === 0 && <li>No partners approved yet.</li>}
         </ul>
+        {partners && !partners.complete && <small>Partners approved long ago may be missing from this list.</small>}
       </section>
     </>
   );

@@ -19,52 +19,54 @@ mint that would push supply above the reserve.
 1. **Pay in:** the operator records a partner's shilling deposit. Each payment reference counts once.
 2. **Mint:** an approved partner mints up to what they paid in.
 3. **Send:** a normal ERC-20 transfer, with 2 decimals (cents).
-4. **Redeem:** tokens are burned, the reserve falls by the same amount, and a receipt is issued.
-5. **Faucet:** 1,000 AfriKES per wallet per hour, from a pool already deposited in the reserve.
+4. **Redeem:** tokens are burned, the reserve falls by the same amount, and a simulated receipt is issued.
+5. **Faucet:** 1,000 AfriKES per wallet every 2 hours, from a pool that is already backed by the reserve.
 
-The admin can pause the token, freeze a wallet, and approve or remove partners.
-
-## Optional features
-- **Receipts and payment links:** `/receipt/<transaction>` can be printed or shared. `/receive` shows a QR code that fills in the Send screen.
-- **Two approvers to mint:** `/approvals` appears only if the contract has the two-approver functions in `frontend/lib/abi.ts`. The current contract does not.
-- **BNB Testnet:** the network switch appears once `NEXT_PUBLIC_BNB_ADDRESS` is set. Deposits and redemptions stay off on BNB until `backend/api/` supports it; then set `api: true` for BNB in `frontend/lib/chain.ts`.
+The contract owner can pause the token, freeze a wallet, and approve or remove partners.
+The wallet that deploys the contract is its owner, its first partner and the reserve operator.
 
 ## Run it
+Run everything from this top folder.
 ```
 npm install
-npm test                  # contract tests
-cp .env.example .env      # fill in, using test-only wallets
-npm run deploy:arc        # prints the contract address and deploy block for .env
-npm run dev
+npm test                              # contract tests
+cp backend/.env.example backend/.env  # server settings, test-only wallet
+npm run deploy:arc                    # prints the contract address
+                                      # put it in backend/.env as AFRIKES_ADDRESS
+npm run seed:faucet                   # fills the faucet
+npm run backend                       # server on http://localhost:4000
+
+cp .env.example .env                  # app settings, with the same address and ADMIN_API_KEY
+npm run dev                           # app on http://localhost:3000, in a second terminal
 ```
 
 ## Layout
 ```
 frontend/
   app/             pages and styling
+  app/api/         pass deposits and faucet claims to the server, keeping the admin key private
   components/      shared interface pieces and wallet connection
-  lib/             contract ABI, network settings, formatting and messages
+  lib/             contract ABI, network settings, events, messages
 backend/
   contracts/       the AfriKES token
+  scripts/         compile, deploy, fill the faucet
   test/            contract tests
-  scripts/         deployment
-  api/             deposit, faucet and payout code
+  server.js        REST server
 ```
-Run every command from the top folder. One `.env` there serves both sides.
-`frontend/app/api/` only connects URLs to `backend/api/`, so the whole product deploys as one site.
-`backend/api/` also imports from `frontend/lib/`, so there is one copy of the ABI and network settings.
-**If a contract function changes, update `frontend/lib/abi.ts`. Tell each other before changing `frontend/lib/` or an API response.** Errors return `{ error }`.
+**If a contract function, event or error changes, update `frontend/lib/abi.ts` too.**
 
-On Vercel, set Root Directory to `frontend` and add the values from `.env` as environment variables.
+The app uses two server routes: `POST /api/admin/deposits/confirm` and `POST /api/faucet/claim`.
+It reads balances, history and receipts straight from the blockchain, and users sign mint, send and redeem in their own wallets.
 
-| Route | Send | Get back |
-|---|---|---|
-| `POST /api/deposit` | `{ partner, amount, phone }` | `{ paymentRef, hash }` |
-| `POST /api/faucet` | `{ address }` | `{ hash, gasSent }` |
-| `POST /api/payout` | `{ hash, phone }` | `{ receipt, amount, payoutRef }`, amount in cents |
+## Put it online
+- **App:** on Vercel, set Root Directory to `frontend` and add the values from `.env`.
+- **Server:** `backend/server.js` runs all the time, so host it separately and set the app's `BACKEND_URL` to its address. Always set `ADMIN_API_KEY`: without it, anyone can confirm deposits and mint.
 
-Every request also sends `chainId`. The backend ignores it today because it only serves Arc.
+## Optional features
+- **Receipts and payment links:** `/receipt/<transaction>` can be printed or shared. `/receive` shows a QR code that fills in the Send screen.
+- **Two approvers to mint:** `/approvals` appears only if the contract has the two-approver functions in `frontend/lib/abi.ts`. The current contract does not.
+- **BNB Testnet:** the network switch appears once `NEXT_PUBLIC_BNB_ADDRESS` is set. Deposits and the paste-an-address faucet stay on Arc until the server supports BNB.
 
 ## Prototype limits
-Deposits are confirmed by one trusted server wallet. Production would need signed
-payment-provider callbacks, independent reserve audits and more than one approver.
+Deposits are confirmed by one trusted server wallet, and the app lets anyone simulate a payment for an approved partner.
+Production would need signed payment-provider callbacks, independent reserve audits and more than one approver.

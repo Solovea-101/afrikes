@@ -55,7 +55,7 @@ export default function ReceiptPage() {
             <dt>Status</dt><dd>Confirmed</dd>
             <dt>Time</dt><dd>{found.at}, Nairobi</dd>
             {r.details.map(([k, v]) => [<dt key={k}>{k}</dt>, <dd key={k + v}>{v}</dd>])}
-            {r.ref && <><dt>Reference</dt><dd>{r.ref}</dd></>}
+            {r.ref && <><dt>Reference hash</dt><dd>{r.ref}</dd></>}
             <dt>Network</dt><dd>{found.net.chain.name}, chain {found.net.chain.id}</dd>
             <dt>Block</dt><dd>{found.block.toString()}</dd>
             <dt>Transaction</dt><dd>{r.hash}</dd>

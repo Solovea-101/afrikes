@@ -12,8 +12,6 @@ export const arcTestnet = defineChain({
   testnet: true,
 });
 
-export const transport = http(RPC_URL, { batch: true });
-
 const toAddress = (text?: string): Address | null => {
   const t = (text || "").trim();
   return isAddress(t) ? t : null;
@@ -22,7 +20,6 @@ export const CONTRACT = toAddress(process.env.NEXT_PUBLIC_AFRIKES_ADDRESS);
 export const DEPLOY_BLOCK = BigInt(process.env.NEXT_PUBLIC_DEPLOY_BLOCK || "0");
 
 // ---------------------------------------------------------------- networks
-// backend/api uses only the Arc values above. Screens use the networks below.
 
 const BNB_RPC = process.env.NEXT_PUBLIC_BNB_RPC_URL || "https://bsc-testnet-rpc.publicnode.com";
 const BNB_EXPLORER = "https://testnet.bscscan.com";
@@ -40,7 +37,7 @@ export type NetKey = "arc" | "bnb";
 export type Net = {
   key: NetKey; label: string; chain: Chain; rpc: string; explorer: string;
   contract: Address | null; deployBlock: bigint;
-  /** Whether backend/api serves this network. Turn on for BNB once the backend supports it. */
+  /** Whether the backend server serves this network (deposits and the sponsored faucet). Turn on for BNB once the backend supports it. */
   api: boolean;
   gasFaucet: string;
 };

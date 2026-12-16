@@ -10,6 +10,8 @@
     "build": "npm run build -w frontend",
     "start": "npm run start -w frontend",
     "test": "npm test -w backend",
-    "deploy:arc": "npm run deploy:arc -w backend"
+    "deploy:arc": "npm run deploy:arc -w backend",
+    "backend": "npm run backend -w backend",
+    "seed:faucet": "npm run seed:faucet -w backend"
   }
 }
