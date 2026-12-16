@@ -7,7 +7,7 @@ import { useWallet } from "@/components/wallet";
 import { kes, short } from "@/lib/format";
 
 export default function Faucet() {
-  const { account, mine, chain, refresh, write } = useWallet();
+  const { net, account, connect, mine, chain, refresh, write } = useWallet();
   const [to, setTo] = useState("");
   const { busy, run, status } = useAction();
   useEffect(() => { if (account) setTo((t) => t || account); }, [account]);
@@ -34,13 +34,16 @@ export default function Faucet() {
   return (
     <>
       <h1>Get test AfriKES</h1>
-      <p>Paste any wallet address. No need to connect. Each wallet can claim once an hour.</p>
-      <form className="panel" onSubmit={onSubmit(claim)}>
+      <p>{net.api
+        ? "Paste any wallet address. No need to connect. Each wallet can claim once an hour."
+        : `On ${net.label} you claim with your own connected wallet, once an hour per address.`}</p>
+      <form className="panel" onSubmit={onSubmit(net.api ? claim : account ? direct : connect)}>
         <Field label="Wallet address" placeholder="0x…" spellCheck={false} value={to} onChange={(e) => setTo(e.target.value)} />
-        <button disabled={busy}>Send me 1,000 AfriKES</button>
+        <button disabled={busy}>{net.api || account ? "Send me 1,000 AfriKES" : "Connect wallet"}</button>
         {status}
         <small>Faucet pool: {chain ? kes(chain.pool) : "…"} AfriKES left, all backed by the reserve.</small>
-        {mine && mine.gas > 0n && (
+        {!net.api && <small>You need {net.chain.nativeCurrency.symbol} for the network fee. <a href={net.gasFaucet} target="_blank" rel="noreferrer">Get some free</a></small>}
+        {net.api && mine && mine.gas > 0n && (
           <small>Not working? <button type="button" className="link" disabled={busy} onClick={direct}>Claim straight from the contract</button> with your own wallet.</small>
         )}
       </form>

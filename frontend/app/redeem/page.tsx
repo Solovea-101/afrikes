@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
-import { Field, NeedWallet, onSubmit, post, Reserve, Simulated, TxLink, useAction } from "@/components/ui";
+import { Field, NeedWallet, onSubmit, post, ReceiptLink, Reserve, Simulated, TxLink, useAction } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
 import { isKenyanPhone, kes, parseKes } from "@/lib/format";
 
 type Receipt = { receipt: string; amount: string; hash: string; phone: string; at: string };
 
 export default function Redeem() {
-  const { mine, write } = useWallet();
+  const { net, mine, write } = useWallet();
   const [phone, setPhone] = useState("");
   const [amount, setAmount] = useState("");
   const [unpaid, setUnpaid] = useState<string | null>(null); // burned, but the payout call failed
@@ -44,7 +44,8 @@ export default function Redeem() {
           <Field label="Amount in AfriKES" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)}
             hint={parseKes(amount) ? `You receive ${kes(parseKes(amount)!)} KES` : "You receive the same amount in KES"} />
           <Field label="M-Pesa number" type="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          <button disabled={busy || !!unpaid}>Redeem</button>
+          {!net.api && <p className="banner">Redeeming is off on {net.label} until simulated payouts are connected. Nothing will be burned.</p>}
+          <button disabled={busy || !!unpaid || !net.api}>Redeem</button>
           {status}
           {unpaid && !busy && (
             <button type="button" className="alt" onClick={() => run("Paying out…", () => payout(unpaid))}>Try the payout again</button>
@@ -59,6 +60,7 @@ export default function Redeem() {
               <dt>Receipt</dt><dd>{receipt.receipt}</dd>
               <dt>Time</dt><dd>{receipt.at}</dd>
               <dt>Burn</dt><dd><TxLink hash={receipt.hash} /></dd>
+              <dt>To keep</dt><dd><ReceiptLink hash={receipt.hash} /></dd>
             </dl>
             <small>Simulated payout. No real money moved.</small>
           </section>

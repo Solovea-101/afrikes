@@ -1,11 +1,12 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { Field, NeedWallet, onSubmit, post, Reserve, Simulated, useAction } from "@/components/ui";
 import { useWallet } from "@/components/wallet";
 import { kes, parseKes } from "@/lib/format";
 
 export default function Mint() {
-  const { account, mine, write, refresh } = useWallet();
+  const { net, chain, account, mine, write, refresh } = useWallet();
   const [phone, setPhone] = useState("");
   const [paid, setPaid] = useState("10000");
   const [amount, setAmount] = useState("10000");
@@ -40,9 +41,18 @@ export default function Mint() {
             <Simulated>No real M-Pesa payment is made.</Simulated>
             <Field label="M-Pesa number" type="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} />
             <Field label="Amount in KES" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} />
-            <button disabled={pay.busy}>Pay with M-Pesa</button>
+            <button disabled={pay.busy || !net.api}>Pay with M-Pesa</button>
+            {!net.api && <p className="banner">Simulated deposits are only connected on Arc Testnet for now.</p>}
             {pay.status}
           </form>
+          {chain?.approvals ? (
+          <div className="panel">
+            <h2>Request the mint</h2>
+            <p>Paid in and ready to mint: <b>{mine ? kes(mine.credit) : "…"} KES</b></p>
+            <p>Two approvers must agree before new AfriKES is created.</p>
+            <Link className="button" href="/approvals">Go to approvals</Link>
+          </div>
+          ) : (
           <form className="panel" onSubmit={onSubmit(doMint)}>
             <h2>Mint the same amount</h2>
             <p>Paid in and ready to mint: <b>{mine ? kes(mine.credit) : "…"} KES</b></p>
@@ -51,6 +61,7 @@ export default function Mint() {
             <button disabled={mint.busy}>Mint</button>
             {mint.status}
           </form>
+          )}
         </div>
       </NeedWallet>
       <Reserve />

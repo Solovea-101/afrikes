@@ -1,19 +1,20 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { createPublicClient, createWalletClient, custom, numberToHex, zeroHash, type Address, type Hash } from "viem";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createWalletClient, custom, numberToHex, zeroHash, type Address, type Hash } from "viem";
 import { abi } from "@/lib/abi";
-import { arcTestnet, CONTRACT, EXPLORER, RPC_URL, transport } from "@/lib/chain";
+import { clientFor, findNet, NETWORKS, type Client, type Net, type NetKey } from "@/lib/chain";
 import { explain } from "@/lib/format";
 
 declare global { interface Window { ethereum?: any } }
 
-export const client = createPublicClient({ chain: arcTestnet, transport });
-
-export type Chain = { supply: bigint; reserve: bigint; pool: bigint; paused: boolean; partners: readonly Address[] };
-export type Mine = { balance: bigint; credit: bigint; gas: bigint; partner: boolean; frozen: boolean; admin: boolean };
-type WriteName = "transfer" | "mint" | "redeem" | "claimFaucet" | "setPartner" | "setFrozen" | "pause" | "unpause";
+export type Chain = { supply: bigint; reserve: bigint; pool: bigint; paused: boolean; partners: readonly Address[]; approvals: boolean };
+export type Mine = { balance: bigint; credit: bigint; gas: bigint; partner: boolean; frozen: boolean; admin: boolean; approver: boolean };
+type WriteName = "transfer" | "mint" | "redeem" | "claimFaucet" | "setPartner" | "setFrozen" | "pause" | "unpause" | "requestMint" | "approveMint";
 
 type Ctx = {
+  net: Net; client: Client; setNet: (key: NetKey) => void;
+  /** Goes up after each of your transactions, so lists know to reload. */
+  version: number;
   account: Address | null; chain: Chain | null; mine: Mine | null; offline: boolean; walletError: string;
   connect: () => Promise<void>; refresh: () => Promise<void>;
   write: (functionName: WriteName, args?: any[]) => Promise<Hash>;
@@ -21,19 +22,19 @@ type Ctx = {
 const WalletContext = createContext<Ctx>(null as any);
 export const useWallet = () => useContext(WalletContext);
 
-async function switchToArc() {
-  const chainId = numberToHex(arcTestnet.id);
+async function switchWallet(net: Net) {
+  const chainId = numberToHex(net.chain.id);
   const eth = window.ethereum;
   if ((await eth.request({ method: "eth_chainId" })) === chainId) return;
   try {
     await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId }] });
   } catch (e: any) {
-    if (e?.code === 4001) throw new Error("Switch your wallet to Arc Testnet to continue.");
+    if (e?.code === 4001) throw new Error(`Switch your wallet to ${net.label} to continue.`);
     await eth.request({
       method: "wallet_addEthereumChain",
       params: [{
-        chainId, chainName: arcTestnet.name, nativeCurrency: arcTestnet.nativeCurrency,
-        rpcUrls: [RPC_URL], blockExplorerUrls: [EXPLORER],
+        chainId, chainName: net.chain.name, nativeCurrency: net.chain.nativeCurrency,
+        rpcUrls: [net.rpc], blockExplorerUrls: [net.explorer],
       }],
     });
     await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId }] });
@@ -41,6 +42,10 @@ async function switchToArc() {
 }
 
 export function WalletProvider({ children }: { children: ReactNode }) {
+  const [net, pickNet] = useState<Net>(NETWORKS[0]);
+  const [version, setVersion] = useState(0);
+  const client = clientFor(net);
+  const current = useRef(""); // ignores answers for a network or wallet you have left
   const [account, setAccount] = useState<Address | null>(null);
   const [chain, setChain] = useState<Chain | null>(null);
   const [mine, setMine] = useState<Mine | null>(null);
@@ -48,33 +53,52 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [walletError, setWalletError] = useState("");
 
   const refresh = useCallback(async () => {
-    if (!CONTRACT) return;
+    if (!net.contract) return;
+    const key = `${net.key}:${account}`;
     const read = (functionName: any, args: any = []) =>
-      client.readContract({ address: CONTRACT!, abi, functionName, args } as any) as Promise<any>;
+      client.readContract({ address: net.contract!, abi, functionName, args } as any) as Promise<any>;
     try {
-      const [supply, reserve, pool, paused, partners] = await Promise.all([
-        read("totalSupply"), read("reserve"), read("mintCredit", [CONTRACT]), read("paused"), read("partners"),
+      const [supply, reserve, pool, paused, partners, approvals] = await Promise.all([
+        read("totalSupply"), read("reserve"), read("mintCredit", [net.contract]), read("paused"), read("partners"),
+        read("mintRequestCount").then(() => true, () => false), // false when the contract has no two-approver minting
       ]);
-      setChain({ supply, reserve, pool, paused, partners });
+      if (current.current !== key) return;
+      setChain({ supply, reserve, pool, paused, partners, approvals });
       if (account) {
-        const [balance, credit, partner, frozen, admin, gas] = await Promise.all([
+        const [balance, credit, partner, frozen, admin, gas, approver] = await Promise.all([
           read("balanceOf", [account]), read("mintCredit", [account]), read("isPartner", [account]),
           read("isFrozen", [account]), read("hasRole", [zeroHash, account]), client.getBalance({ address: account }),
+          approvals ? read("isApprover", [account]).catch(() => false) : false,
         ]);
-        setMine({ balance, credit, gas, partner, frozen, admin });
+        if (current.current !== key) return;
+        setMine({ balance, credit, gas, partner, frozen, admin, approver });
       }
       setOffline(false);
     } catch {
-      setOffline(true);
+      if (current.current === key) setOffline(true);
     }
-  }, [account]);
+  }, [account, net, client]);
+
+  useEffect(() => setChain(null), [net]);
 
   useEffect(() => {
+    current.current = `${net.key}:${account}`;
     setMine(null);
     refresh();
     const t = setInterval(refresh, 5000);
     return () => clearInterval(t);
-  }, [refresh]);
+  }, [refresh, net, account]);
+
+  const setNet = useCallback((key: NetKey) => {
+    const next = findNet(key);
+    if (!next) return;
+    pickNet(next);
+    setOffline(false);
+    try { localStorage.setItem("afrikes-net", key); } catch {}
+  }, []);
+  useEffect(() => {
+    try { const saved = findNet(localStorage.getItem("afrikes-net")); if (saved) pickNet(saved); } catch {}
+  }, []);
 
   useEffect(() => {
     const eth = window.ethereum;
@@ -88,35 +112,36 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const connect = useCallback(async () => {
     setWalletError("");
     if (!window.ethereum) {
-      setWalletError("No wallet found. Install MetaMask or Coinbase Wallet in this browser, then reload. You can still use the faucet without one.");
+      setWalletError("No wallet found. Install MetaMask or Coinbase Wallet in this browser, then reload. On Arc you can still use the faucet without one.");
       return;
     }
     try {
       const [a] = await window.ethereum.request({ method: "eth_requestAccounts" });
       setAccount(a);
-      await switchToArc();
+      await switchWallet(net);
     } catch (e: any) {
       setWalletError(e?.code === 4001 ? "You cancelled the connection in your wallet." : explain(e));
     }
-  }, []);
+  }, [net]);
 
   const write = useCallback(async (functionName: WriteName, args: any[] = []) => {
-    if (!CONTRACT) throw new Error("The AfriKES contract address is not set yet.");
+    if (!net.contract) throw new Error("The AfriKES contract address is not set yet.");
     if (!account) throw new Error("Connect your wallet first.");
     // Ask the contract first, so a refusal shows its real reason and costs nothing.
-    const { request } = await client.simulateContract({ address: CONTRACT, abi, functionName, args, account } as any);
-    await switchToArc();
-    const wallet = createWalletClient({ account, chain: arcTestnet, transport: custom(window.ethereum) });
+    const { request } = await client.simulateContract({ address: net.contract, abi, functionName, args, account } as any);
+    await switchWallet(net);
+    const wallet = createWalletClient({ account, chain: net.chain, transport: custom(window.ethereum) });
     const hash = await wallet.writeContract(request as any);
     const receipt = await client.waitForTransactionReceipt({ hash });
     if (receipt.status !== "success") throw new Error("The network rejected this transaction. Nothing moved.");
     await refresh();
+    setVersion((v) => v + 1);
     return hash;
-  }, [account, refresh]);
+  }, [account, refresh, net, client]);
 
   const value = useMemo(
-    () => ({ account, chain, mine, offline, walletError, connect, refresh, write }),
-    [account, chain, mine, offline, walletError, connect, refresh, write],
+    () => ({ net, client, setNet, version, account, chain, mine, offline, walletError, connect, refresh, write }),
+    [net, client, setNet, version, account, chain, mine, offline, walletError, connect, refresh, write],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }

@@ -38,10 +38,11 @@ export function explain(e: unknown): string {
         case "ERC20InvalidReceiver": return "That address cannot be used.";
       }
     }
+    if (r instanceof ContractFunctionRevertedError) return r.reason ? `Refused by the contract: ${r.reason}` : "The contract refused this action.";
     const text = `${e.shortMessage} ${e.details ?? ""}`;
     if (/reject|denied/i.test(text)) return "You cancelled this in your wallet. Nothing was sent.";
     if (/insufficient funds|exceeds the balance/i.test(text))
-      return "This wallet has no test USDC to pay the network fee. Claim from our faucet first; it includes some.";
+      return "This wallet cannot pay the network fee. On Arc, claim from our faucet first; it includes some test USDC.";
     return e.shortMessage;
   }
   return e instanceof Error ? e.message : "Something went wrong. Try again.";

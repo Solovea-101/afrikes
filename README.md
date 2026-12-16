@@ -24,6 +24,11 @@ mint that would push supply above the reserve.
 
 The admin can pause the token, freeze a wallet, and approve or remove partners.
 
+## Optional features
+- **Receipts and payment links:** `/receipt/<transaction>` can be printed or shared. `/receive` shows a QR code that fills in the Send screen.
+- **Two approvers to mint:** `/approvals` appears only if the contract has the two-approver functions in `frontend/lib/abi.ts`. The current contract does not.
+- **BNB Testnet:** the network switch appears once `NEXT_PUBLIC_BNB_ADDRESS` is set. Deposits and redemptions stay off on BNB until `backend/api/` supports it; then set `api: true` for BNB in `frontend/lib/chain.ts`.
+
 ## Run it
 ```
 npm install

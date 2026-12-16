@@ -6,7 +6,7 @@ import { addressUrl } from "@/lib/chain";
 import { kes, short } from "@/lib/format";
 
 export default function Home() {
-  const { account, mine, chain, connect } = useWallet();
+  const { net, account, mine, chain, connect } = useWallet();
   return (
     <>
       <section className="hero">
@@ -17,6 +17,7 @@ export default function Home() {
             <p>Worth {mine ? kes(mine.balance) : "…"} KES. Always 1 to 1.</p>
             <div className="actions">
               <Link className="button" href="/send">Send</Link>
+              <Link className="button alt" href="/receive">Receive</Link>
               <Link className="button alt" href="/redeem">Redeem for shillings</Link>
               {mine?.balance === 0n && <Link className="button alt" href="/faucet">Get test AfriKES</Link>}
             </div>
@@ -37,7 +38,7 @@ export default function Home() {
         <h2>Approved partners</h2>
         <p>Only these wallets can mint, and only after paying in shillings.</p>
         <ul className="plain">
-          {chain?.partners.map((p) => <li key={p}><a href={addressUrl(p)} target="_blank" rel="noreferrer">{p}</a></li>)}
+          {chain?.partners.map((p) => <li key={p}><a href={addressUrl(net, p)} target="_blank" rel="noreferrer">{p}</a></li>)}
           {chain?.partners.length === 0 && <li>No partners approved yet.</li>}
         </ul>
       </section>
