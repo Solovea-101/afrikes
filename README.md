@@ -34,10 +34,20 @@ npm run dev
 ```
 
 ## Layout
-- Frontend: `app/` pages, `components/`, `lib/`
-- Backend: `contracts/`, `test/`, `scripts/`, `app/api/`, `lib/server.ts`
+```
+frontend/          the app: pages, components, styling
+backend/
+  contracts/       the AfriKES token
+  test/            contract tests
+  scripts/         deployment
+  api/             deposit, faucet and payout code
+  shared/          used by both sides: contract ABI, network settings, formatting
+```
+Run every command from the top folder. One `.env` there serves both sides.
+`frontend/app/api/` only connects URLs to `backend/api/`, so the whole product deploys as one site.
+**Tell each other before changing `backend/shared/` or an API response.** Errors return `{ error }`.
 
-The frontend depends on the backend only through `lib/abi.ts` and these routes. Errors return `{ error }`.
+On Vercel, set Root Directory to `frontend` and add the values from `.env` as environment variables.
 
 | Route | Send | Get back |
 |---|---|---|
