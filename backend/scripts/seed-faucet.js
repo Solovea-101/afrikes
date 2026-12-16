@@ -9,7 +9,7 @@ const {
   defineChain
 } = require("viem");
 const { privateKeyToAccount } = require("viem/accounts");
-const abi = require("../backend/abi");
+const abi = require("../abi");
 
 const chain = defineChain({
   id: 5042002,

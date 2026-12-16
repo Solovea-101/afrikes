@@ -9,6 +9,7 @@ const sourcePath = path.join(projectRoot, sourceName);
 function findImports(importPath) {
   const candidates = [
     path.join(projectRoot, "node_modules", importPath),
+    path.join(projectRoot, "..", "node_modules", importPath), // npm workspaces install here
     path.join(projectRoot, importPath)
   ];
   for (const candidate of candidates) {
