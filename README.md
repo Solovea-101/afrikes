@@ -63,6 +63,8 @@ On Vercel, set Root Directory to `frontend` and add the values from `.env` as en
 | `POST /api/faucet` | `{ address }` | `{ hash, gasSent }` |
 | `POST /api/payout` | `{ hash, phone }` | `{ receipt, amount, payoutRef }`, amount in cents |
 
+Every request also sends `chainId`. The backend ignores it today because it only serves Arc.
+
 ## Prototype limits
 Deposits are confirmed by one trusted server wallet. Production would need signed
 payment-provider callbacks, independent reserve audits and more than one approver.

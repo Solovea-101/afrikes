@@ -16,7 +16,7 @@ export default function Mint() {
   const doPay = () => pay.run("Sending the payment request to your phone…", async (step) => {
     await new Promise((r) => setTimeout(r, 1200)); // stands in for entering the M-Pesa PIN
     step("Payment received. Recording it in the reserve…");
-    const { paymentRef, hash } = await post("/api/deposit", { partner: account, amount: paid, phone });
+    const { paymentRef, hash } = await post("/api/deposit", { partner: account, amount: paid, phone, chainId: net.chain.id });
     await refresh();
     setAmount(paid);
     return { text: <>Received {kes(parseKes(paid)!)} KES, reference {paymentRef}. You can now mint it.</>, hash };

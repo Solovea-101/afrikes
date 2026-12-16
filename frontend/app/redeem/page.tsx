@@ -16,7 +16,7 @@ export default function Redeem() {
 
   async function payout(hash: string) {
     setUnpaid(hash);
-    const r = await post("/api/payout", { hash, phone });
+    const r = await post("/api/payout", { hash, phone, chainId: net.chain.id });
     setUnpaid(null);
     setReceipt({ ...r, hash, phone, at: new Date().toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }) });
     return { text: <>Done. {kes(BigInt(r.amount))} KES paid out.</> };

@@ -19,7 +19,7 @@ export default function Faucet() {
   };
   const claim = () => run("Sending 1,000 AfriKES. This takes a few seconds…", async () => {
     const a = check();
-    const { hash, gasSent } = await post("/api/faucet", { address: a });
+    const { hash, gasSent } = await post("/api/faucet", { address: a, chainId: net.chain.id });
     await refresh();
     return {
       text: <>1,000 AfriKES sent to {short(a)}{gasSent && ", plus a little test USDC for network fees"}. Now try <Link href="/send">sending</Link> or <Link href="/redeem">redeeming</Link> it.</>,
