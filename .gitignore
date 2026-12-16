@@ -1,0 +1,12 @@
+node_modules
+.next
+artifacts
+cache
+types
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+.vercel
